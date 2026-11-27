@@ -3,7 +3,7 @@ let isPlaying = false;          // la música está sonando
 let musicStarted = false;       // ya pasó el segundo 5 del video
 let musicUnlocked = false;      // el audio quedó habilitado con el toque (iOS)
 let currentSlide = 0;
-const totalSlides = 6;
+const totalSlides = document.querySelectorAll('#carouselTrack .carousel-item').length || 1;
 let carouselTimer = null;
 
 // La música arranca al tocar el sello, junto con el video.
@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeGuestGreeting();
     initializeRsvp();
     initializeLayers(); // después del saludo: depende de si la sección de invitados se muestra
+    initializeScrollReveal();
 });
 
 // Sección de saludo personalizado por invitado/familia, leída desde la URL.
@@ -186,6 +187,7 @@ function initializeIntro() {
         // sonido propio para que no se mezcle con la canción.
         startMusic();
 
+        preloadStory();
         video.muted = true;
         const p = video.play();
         if (p && p.catch) p.catch(() => finish());
@@ -195,7 +197,7 @@ function initializeIntro() {
         if (finished) return;
         finished = true;
         startMusic(); // por si el navegador no la dejó sonar al tocar
-        revealInvitation();
+        playStory(revealInvitation);
     };
 
     intro.addEventListener('click', start);
@@ -212,6 +214,221 @@ function initializeIntro() {
         clearTimeout(video._safety);
         video._safety = setTimeout(finish, ms);
     });
+}
+
+// ---------------------------------------------------------
+// Historia en fotos: después del sobre, antes de la invitación.
+// Las fotos van en historia/01.jpg ... 15.jpg, en el orden en que salen.
+// ---------------------------------------------------------
+// Números = historia/01.jpg...15.jpg (fotos del video);
+// 'c02', 'c13'... = fotos del carrusel copiadas en historia/
+const STORY_KEYS = [1, 2, 3, 4, 5, 6, 7, 'c02', 'c03', 'c05', 'c07', 8, 9, 10, 11, 'c13', 'c14', 'c16', 12, 13, 14, 15];
+const storySrc = (k) => `historia/${typeof k === 'number' ? String(k).padStart(2, '0') : k}.jpg?v=1`;
+const storyImgs = [];
+// Punto de enfoque (caras) de las fotos que se recortan en las franjas
+const STORY_FOCUS = { 8: 'center 30%', 9: 'center 28%', 10: 'center 8%' };
+
+function preloadStory() {
+    if (storyImgs.length) return;
+    STORY_KEYS.forEach((k) => {
+        const im = new Image();
+        im.decoding = 'async';
+        im.src = storySrc(k);
+        storyImgs.push(im);
+    });
+}
+
+function playStory(done) {
+    const story = document.getElementById('story');
+    if (!story || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+    preloadStory();
+
+    const timers = [];
+    let ended = false;
+    const SLOW = 1.4; // ritmo de la secuencia (más alto = más lento)
+    const at = (ms, fn) => timers.push(setTimeout(fn, ms * SLOW));
+    const layers = () => [...story.querySelectorAll('.st-layer, .st-pol')].filter(el => !el.classList.contains('gone'));
+
+    const img = (n) => {
+        const i = document.createElement('img');
+        i.src = storySrc(n); i.alt = ''; i.decoding = 'async';
+        return i;
+    };
+    const add = (el) => { story.insertBefore(el, story.querySelector('.st-skip')); return el; };
+    const clear = () => layers().forEach(el => {
+        el.classList.add('gone');
+        setTimeout(() => el.remove(), 1600);
+    });
+    const dim = () => story.querySelectorAll('.st-full:not(.gone)').forEach(el => el.classList.add('dim'));
+
+    // Foto a pantalla completa (fondo desenfocado + foto entera encima si no llena)
+    const full = (n, variant = '') => {
+        const old = layers();
+        const el = document.createElement('div');
+        el.className = `st-layer st-full ${variant}`;
+        const bg = img(n); bg.className = 'st-bg';
+        el.append(bg, img(n));
+        add(el);
+        setTimeout(() => old.forEach(o => { o.classList.add('gone'); setTimeout(() => o.remove(), 1600); }), 1400);
+    };
+    // Foto tipo polaroid que cae encima
+    const pol = (n, x, y, r) => {
+        dim();
+        const el = document.createElement('div');
+        el.className = 'st-pol';
+        el.style.setProperty('--x', x); el.style.setProperty('--y', y); el.style.setProperty('--r', r);
+        el.appendChild(img(n));
+        add(el);
+    };
+    // Tres franjas que entran alternadas
+    const bands = (nums) => {
+        clear();
+        const el = document.createElement('div');
+        el.className = 'st-layer st-bands';
+        add(el);
+        nums.forEach((n, k) => setTimeout(() => {
+            const b = document.createElement('div');
+            b.className = `st-band ${k % 2 ? 'from-right' : 'from-left'}`;
+            const im = img(n);
+            if (STORY_FOCUS[n]) im.style.objectPosition = STORY_FOCUS[n];
+            b.appendChild(im);
+            el.appendChild(b);
+        }, k * 800));
+    };
+    // Final: foto fija enmarcada con los nombres, luego acercamiento y entra la invitación
+    const final = (n) => {
+        clear();
+        const el = document.createElement('div');
+        el.className = 'st-layer st-final';
+        const frame = document.createElement('div');
+        frame.className = 'st-frame';
+        frame.appendChild(img(n));
+        const names = document.createElement('div');
+        names.className = 'st-names';
+        names.innerHTML = 'Shary Annette <span>&amp;</span> Bernie Rafael';
+        el.append(frame, names);
+        add(el);
+    };
+
+    const end = () => {
+        if (ended) return;
+        ended = true;
+        timers.forEach(clearTimeout);
+        story.classList.add('st-out');
+        done();
+        setTimeout(() => { story.hidden = true; story.querySelectorAll('.st-layer, .st-pol').forEach(el => el.remove()); }, 1500);
+    };
+
+    story.hidden = false;
+    requestAnimationFrame(() => story.classList.add('on'));
+    document.getElementById('storySkip').onclick = (e) => { e.stopPropagation(); end(); };
+
+    // ---- Guion (ms) ----
+    // Antes: fotos de cuando eran novios
+    at(0,     () => full(1, 'st-ken'));
+    at(2600,  () => pol(2, '-6vw', '-9vh', '-6deg'));
+    at(3400,  () => pol(3, '7vw', '-2vh', '5deg'));
+    at(4200,  () => pol(4, '-5vw', '5vh', '-3deg'));
+    at(5000,  () => pol(5, '5vw', '10vh', '7deg'));
+    at(6400,  () => full(6, 'st-pan'));
+    at(8800,  () => full(7, 'st-curtain st-ken'));
+    at(11200, () => full('c02', 'st-ken'));
+    at(13200, () => pol('c03', '-6vw', '-8vh', '-5deg'));
+    at(14000, () => pol('c05', '6vw', '0vh', '4deg'));
+    at(14800, () => pol('c07', '-4vw', '8vh', '-3deg'));
+    at(16200, () => bands([8, 9, 10]));
+    // Después: fotos recientes
+    at(18800, () => full(11, 'st-ken'));
+    at(20800, () => pol('c13', '-6vw', '-7vh', '-5deg'));
+    at(21700, () => pol('c14', '6vw', '6vh', '5deg'));
+    at(23200, () => full('c16', 'st-ken'));
+    at(25200, () => pol(12, '-6vw', '-6vh', '-5deg'));
+    at(26100, () => pol(13, '6vw', '8vh', '6deg'));
+    at(27600, () => full(14, 'st-ken-out'));
+    at(30000, () => final(15));
+    at(32800, () => story.querySelector('.st-final')?.classList.add('zoom'));
+    at(33700, end);
+}
+
+// ---------------------------------------------------------
+// Animaciones al hacer scroll: cada elemento aparece al entrar en pantalla
+// ---------------------------------------------------------
+function initializeScrollReveal() {
+    const bar = document.querySelector('.scroll-progress span');
+    const onScroll = () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        if (bar) bar.style.transform = `scaleX(${max > 0 ? Math.min(1, window.scrollY / max) : 0})`;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const root = document.querySelector('.layers');
+    if (!root) return;
+
+    // Títulos palabra por palabra
+    root.querySelectorAll('.section-title').forEach((t) => {
+        if (t.children.length) return;
+        const words = t.textContent.trim().split(/\s+/);
+        t.innerHTML = words.map((w, i) => `<span class="rv-w" style="--i:${i}">${w.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`).join(' ');
+        t.classList.add('rv-title');
+    });
+
+    const groups = [
+        ['.section-subtitle, .rsvp-text, .guest-closing, .guest-subtitle, .carousel-counter, .footer-date', 'rv-up'],
+        ['.icon-art, .guest-badge', 'rv-pop'],
+        ['.countdown-item', 'rv-up'],
+        ['.event-art', 'rv-clip'],
+        ['.event-card .event-title, .event-card .event-details > *, .guest-greeting > *', 'rv-up'],
+        ['.party-card', 'rv-card'],
+        ['.carousel-container', 'rv-zoom'],
+        ['.btn-wedding', 'rv-up'],
+        ['.footer-names > span', 'rv-up'],
+    ];
+    const targets = [];
+    groups.forEach(([sel, kind]) => root.querySelectorAll(sel).forEach((el) => {
+        if (el.classList.contains('rv')) return;
+        el.classList.add('rv', kind);
+        targets.push(el);
+    }));
+    // Escalonado: hermanos animados del mismo contenedor salen uno tras otro
+    targets.forEach((el) => {
+        const sibs = [...el.parentElement.children].filter(c => c.classList.contains('rv'));
+        const k = sibs.indexOf(el);
+        if (k > 0) el.style.setProperty('--d', `${Math.min(k, 6) * 0.12}s`);
+    });
+
+    const show = (el) => {
+        if (el.classList.contains('rv-in')) return;
+        el.classList.add('rv-in');
+        // al terminar, devolverle sus transiciones originales (hover de botones, etc.)
+        if (el.classList.contains('rv')) {
+            setTimeout(() => el.classList.remove('rv', 'rv-in', 'rv-up', 'rv-pop', 'rv-clip', 'rv-card', 'rv-zoom'), 2400);
+        }
+    };
+    // Lo que entra recortado (dibujos) se vigila por su contenedor
+    const proxyOf = (el) => (el.classList.contains('rv-clip') ? el.parentElement : el);
+    const byProxy = new Map();
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+            if (!e.isIntersecting) return;
+            (byProxy.get(e.target) || []).forEach(show);
+            io.unobserve(e.target);
+        });
+    }, { threshold: 0.12, rootMargin: '0px 0px -5% 0px' });
+    [...targets, ...root.querySelectorAll('.rv-title')].forEach((el) => {
+        const px = proxyOf(el);
+        if (!byProxy.has(px)) { byProxy.set(px, []); io.observe(px); }
+        byProxy.get(px).push(el);
+    });
+    // Al llegar al final de la página, mostrar lo que quede visible
+    window.addEventListener('scroll', () => {
+        if (window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 4) return;
+        byProxy.forEach((els, px) => {
+            const r = px.getBoundingClientRect();
+            if (r.top < window.innerHeight && r.bottom > 0) els.forEach(show);
+        });
+    }, { passive: true });
 }
 
 // Transición elegante: el destello final del video se convierte en un velo de
@@ -543,7 +760,21 @@ function initializeParallax() {
 // método de regalo y Google Form correspondientes.
 
 function showDressCode() {
-    showToast("Código de vestimenta", "Elegante sport. Colores cálidos, tierra, neutros y champán son bienvenidos.");
+    const modal = document.getElementById('dressModal');
+    if (!modal) return;
+    modal.hidden = false;
+    requestAnimationFrame(() => modal.classList.add('is-open'));
+    document.body.style.overflow = 'hidden';
+    const close = () => {
+        modal.classList.remove('is-open');
+        document.body.style.overflow = '';
+        setTimeout(() => { modal.hidden = true; }, 250);
+        document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    modal.querySelector('.img-modal-close').onclick = close;
+    modal.onclick = (e) => { if (e.target === modal || e.target.classList.contains('img-modal-body')) close(); };
+    document.addEventListener('keydown', onKey);
 }
 
 function showTips() {

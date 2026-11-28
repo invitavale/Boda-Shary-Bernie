@@ -1220,3 +1220,34 @@ body.intro-done .scroll-progress { opacity: 1; }
 @keyframes stCapIn {
     from { opacity: 0; letter-spacing: 0.25em; filter: blur(8px); transform: translateY(14px); }
 }
+
+/* Nota sobre la paleta de colores */
+.dress-sheet {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.dress-sheet img { max-width: none; }
+.dress-note {
+    margin: 0;
+    padding: 0.95rem 1.15rem;
+    border-radius: 12px;
+    background: hsl(var(--paper));
+    border: 1px solid hsl(var(--accent-light) / 0.6);
+    color: hsl(var(--text, 30 15% 25%));
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    text-align: center;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+.dress-note strong {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: hsl(var(--accent-dark));
+    margin-bottom: 0.2rem;
+}

@@ -222,8 +222,8 @@ function initializeIntro() {
 // ---------------------------------------------------------
 // Números = historia/01.jpg...15.jpg (fotos del video);
 // 'c02', 'c13'... = fotos del carrusel copiadas en historia/
-const STORY_KEYS = [1, 2, 3, 4, 5, 6, 7, 'c02', 'c03', 'c05', 'c07', 8, 9, 10, 11, 'c13', 'c14', 'c16', 12, 13, 14, 15];
-const storySrc = (k) => `historia/${typeof k === 'number' ? String(k).padStart(2, '0') : k}.jpg?v=1`;
+const STORY_KEYS = [1, 2, 3, 4, 5, 6, 7, 'c02', 'c03', 'c05', 'c07', 8, 9, 10, 11, 'c13', 'c14', 'c16', 12, 13, 15];
+const storySrc = (k) => `historia/${typeof k === 'number' ? String(k).padStart(2, '0') : k}.jpg?v=${k === 1 ? 3 : k === 12 ? 2 : 1}`;
 const storyImgs = [];
 // Punto de enfoque (caras) de las fotos que se recortan en las franjas
 const STORY_FOCUS = { 8: 'center 30%', 9: 'center 28%', 10: 'center 8%' };
@@ -310,6 +310,18 @@ function playStory(done) {
         add(el);
     };
 
+    // Texto sobre una foto (aparece y luego se va)
+    const caption = (small, big) => {
+        const el = document.createElement('div');
+        el.className = 'st-caption';
+        el.innerHTML = `<span class="st-cap-small"></span><span class="st-cap-big"></span>`;
+        el.children[0].textContent = small;
+        el.children[1].textContent = big;
+        add(el);
+        return el;
+    };
+    let cap = null;
+
     const end = () => {
         if (ended) return;
         ended = true;
@@ -326,28 +338,29 @@ function playStory(done) {
     // ---- Guion (ms) ----
     // Antes: fotos de cuando eran novios
     at(0,     () => full(1, 'st-ken'));
-    at(2600,  () => pol(2, '-6vw', '-9vh', '-6deg'));
-    at(3400,  () => pol(3, '7vw', '-2vh', '5deg'));
-    at(4200,  () => pol(4, '-5vw', '5vh', '-3deg'));
-    at(5000,  () => pol(5, '5vw', '10vh', '7deg'));
-    at(6400,  () => full(6, 'st-pan'));
-    at(8800,  () => full(7, 'st-curtain st-ken'));
-    at(11200, () => full('c02', 'st-ken'));
-    at(13200, () => pol('c03', '-6vw', '-8vh', '-5deg'));
-    at(14000, () => pol('c05', '6vw', '0vh', '4deg'));
-    at(14800, () => pol('c07', '-4vw', '8vh', '-3deg'));
-    at(16200, () => bands([8, 9, 10]));
+    at(1100,  () => { cap = caption('Renovación de votos', '20 años de casados'); });
+    at(4000,  () => { if (cap) { cap.classList.add('gone'); setTimeout(() => cap && cap.remove(), 1600); } });
+    at(4600,  () => pol(2, '-6vw', '-9vh', '-6deg'));
+    at(5400,  () => pol(3, '7vw', '-2vh', '5deg'));
+    at(6200,  () => pol(4, '-5vw', '5vh', '-3deg'));
+    at(7000,  () => pol(5, '5vw', '10vh', '7deg'));
+    at(8400,  () => full(6, 'st-pan'));
+    at(10800,  () => full(7, 'st-curtain st-ken'));
+    at(13200, () => full('c02', 'st-ken'));
+    at(15200, () => pol('c03', '-6vw', '-8vh', '-5deg'));
+    at(16000, () => pol('c05', '6vw', '0vh', '4deg'));
+    at(16800, () => pol('c07', '-4vw', '8vh', '-3deg'));
+    at(18200, () => bands([8, 9, 10]));
     // Después: fotos recientes
-    at(18800, () => full(11, 'st-ken'));
-    at(20800, () => pol('c13', '-6vw', '-7vh', '-5deg'));
-    at(21700, () => pol('c14', '6vw', '6vh', '5deg'));
-    at(23200, () => full('c16', 'st-ken'));
-    at(25200, () => pol(12, '-6vw', '-6vh', '-5deg'));
-    at(26100, () => pol(13, '6vw', '8vh', '6deg'));
-    at(27600, () => full(14, 'st-ken-out'));
-    at(30000, () => final(15));
-    at(32800, () => story.querySelector('.st-final')?.classList.add('zoom'));
-    at(33700, end);
+    at(20800, () => full(11, 'st-ken'));
+    at(22800, () => pol('c13', '-6vw', '-7vh', '-5deg'));
+    at(23700, () => pol('c14', '6vw', '6vh', '5deg'));
+    at(25200, () => full('c16', 'st-ken'));
+    at(27200, () => pol(12, '-6vw', '-6vh', '-5deg'));
+    at(28100, () => pol(13, '6vw', '8vh', '6deg'));
+    at(29800, () => final(15));
+    at(32600, () => story.querySelector('.st-final')?.classList.add('zoom'));
+    at(33500, end);
 }
 
 // ---------------------------------------------------------
@@ -554,8 +567,8 @@ function fadeInVolume(el, ms) {
         el.volume = 0;
         const t0 = performance.now();
         const step = (now) => {
-            const k = Math.min(1, (now - t0) / ms);
-            el.volume = k;
+            const k = Math.max(0, Math.min(1, (now - t0) / ms));
+            try { el.volume = k; } catch (e) { return; }
             if (k < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
